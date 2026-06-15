@@ -1,0 +1,6 @@
+{
+  "name": "MB Studio",
+  "description": "A world-class luxury creative studio specializing in Fashion, Advertising, Commercial Photography, and Cinematic Video.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

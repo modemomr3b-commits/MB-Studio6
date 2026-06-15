@@ -1,0 +1,175 @@
+import { createClient } from '@supabase/supabase-js';
+import { PortfolioItem, Quote } from './types';
+
+// Retrieve Supabase config from either environment variables or browser local storage
+export const getSupabaseConfig = () => {
+  const envUrl = (import.meta as any).env?.VITE_SUPABASE_URL;
+  const envKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
+  
+  const localUrl = localStorage.getItem('mb_supabase_url');
+  const localKey = localStorage.getItem('mb_supabase_anon_key');
+  
+  return {
+    url: envUrl || localUrl || '',
+    key: envKey || localKey || ''
+  };
+};
+
+export const isSupabaseConfigured = (): boolean => {
+  const { url, key } = getSupabaseConfig();
+  return !!(url && key);
+};
+
+let supabaseInstance: ReturnType<typeof createClient> | null = null;
+
+export const getSupabaseClient = () => {
+  const { url, key } = getSupabaseConfig();
+  if (!url || !key) {
+    return null;
+  }
+  if (!supabaseInstance) {
+    supabaseInstance = createClient(url, key);
+  }
+  return supabaseInstance;
+};
+
+// Reset instance if user changes connection details in the UI
+export const resetSupabaseInstance = () => {
+  supabaseInstance = null;
+};
+
+// --- Row Mappers for Robust Schema Matching ---
+
+export function mapSupaItemToPortfolio(row: any): PortfolioItem {
+  let subcategories: ('men' | 'women' | 'kids')[] = [];
+  try {
+    if (typeof row.subcategories === 'string') {
+      subcategories = JSON.parse(row.subcategories);
+    } else if (Array.isArray(row.subcategories)) {
+      subcategories = row.subcategories;
+    }
+  } catch (e) {
+    console.error('Failed to parse subcategories from supabase row', row, e);
+  }
+
+  return {
+    id: row.id,
+    titleEn: row.title_en,
+    titleAr: row.title_ar,
+    category: row.category,
+    subcategories,
+    imageUrl: row.image_url,
+    videoUrl: row.video_url || undefined,
+    descriptionEn: row.description_en,
+    descriptionAr: row.description_ar,
+    clientEn: row.client_en || undefined,
+    clientAr: row.client_ar || undefined,
+    date: row.date,
+    isFeatured: !!row.is_featured,
+    isLatest: !!row.is_latest,
+    isTopPick: !!row.is_top_pick,
+    views: Number(row.views || 0),
+    hidden: !!row.hidden
+  };
+}
+
+export function mapPortfolioToSupaItem(item: PortfolioItem): any {
+  return {
+    id: item.id,
+    title_en: item.titleEn,
+    title_ar: item.titleAr,
+    category: item.category,
+    subcategories: item.subcategories, // Supabase can accept JSON arrays directly
+    image_url: item.imageUrl,
+    video_url: item.videoUrl || null,
+    description_en: item.descriptionEn,
+    description_ar: item.descriptionAr,
+    client_en: item.clientEn || null,
+    client_ar: item.clientAr || null,
+    date: item.date,
+    is_featured: item.isFeatured,
+    is_latest: item.isLatest,
+    is_top_pick: item.isTopPick,
+    views: item.views,
+    hidden: item.hidden || false
+  };
+}
+
+export function mapSupaQuoteToQuote(row: any): Quote {
+  return {
+    key: row.key,
+    quoteEn: row.quote_en,
+    quoteAr: row.quote_ar
+  };
+}
+
+export function mapQuoteToSupaQuote(quote: Quote): any {
+  return {
+    key: quote.key,
+    quote_en: quote.quoteEn,
+    quote_ar: quote.quoteAr
+  };
+}
+
+// --- Database Operation Helpers ---
+
+export async function fetchSupabaseItems(): Promise<PortfolioItem[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase Client not configured');
+
+  const { data, error } = await supabase
+    .from('portfolio_items')
+    .select('*')
+    .order('date', { ascending: false });
+
+  if (error) throw error;
+  return (data || []).map(mapSupaItemToPortfolio);
+}
+
+export async function fetchSupabaseQuotes(): Promise<Quote[]> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase Client not configured');
+
+  const { data, error } = await supabase
+    .from('quotes')
+    .select('*');
+
+  if (error) throw error;
+  return (data || []).map(mapSupaQuoteToQuote);
+}
+
+export async function saveSupabaseItem(item: PortfolioItem): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase Client not configured');
+
+  const mapped = mapPortfolioToSupaItem(item);
+  const { error } = await supabase
+    .from('portfolio_items')
+    .upsert(mapped);
+
+  if (error) throw error;
+}
+
+export async function deleteSupabaseItem(id: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase Client not configured');
+
+  const { error } = await supabase
+    .from('portfolio_items')
+    .delete()
+    .eq('id', id);
+
+  if (error) throw error;
+}
+
+export async function saveSupabaseQuote(quote: Quote): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) throw new Error('Supabase Client not configured');
+
+  const mapped = mapQuoteToSupaQuote(quote);
+  const { error } = await supabase
+    .from('quotes')
+    .upsert(mapped);
+
+  if (error) throw error;
+}
